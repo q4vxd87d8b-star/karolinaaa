@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Christmas Catch Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            background: #000;
+        }
+
+        /* Анимированный новогодний фон */
+        .bg-christmas {
+            background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+            position: relative;
+            width: 100%;
+            height: 100vh;
+        }
+        
+        /* Снежинки */
+        .snowflake {
+            position: absolute;
+            top: -10px;
+            color: rgba(255, 255, 255, 0.4);
+            animation: fall linear infinite;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(110vh) rotate(360deg); }
+        }
+
+        /* Игровые объекты */
+        .game-object {
+            position: absolute;
+            user-select: none;
+            pointer-events: none;
+        }
+
+        .coin {
+            width: 80px;
+            height: 80px;
+            background-image: url('https://i.ibb.co/4wRmpdNN/IMG-5144.webp');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            z-index: 10;
+        }
+
+        .player-chest {
+            width: 140px;
+            height: 140px;
+            background-image: url('https://i.ibb.co/TM4rMjKs/IMG-5243.png');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            transition: transform 0.05s linear;
+        }
+
+        /* Эффект полета */
+        .flying-coin {
+            position: absolute;
+            width: 80px;
+            height: 80px;
+            background-image: url('https://i.ibb.co/4wRmpdNN/IMG-5144.webp');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            z-index: 50;
+            transition: all 0.8s ease-in-out;
+        }
+
+        /* Верхняя карта (Изображение) */
+        .top-map-container {
+            width: 100%;
+            max-width: 400px; /* Уменьшил с 800px до 400px */
+            margin: 0 auto;
+            position: relative;
+            display: flex;
+            justify-content: center;
+        }
+
+        .top-map-img {
+            width: 100%;
+            height: auto;
+            display: block;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3));
+        }
+
+        /* Слоты поверх карты */
+        .slots-overlay {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            transform: translateY(-40%);
+            display: flex;
+            justify-content: space-evenly;
+            padding: 0 1%; /* Уменьшил отступы, чтобы дать больше места монеткам */
+            align-items: center;
+        }
+
+        .coin-slot {
+            width: 11%; /* Адаптивная ширина (в 2 раза больше, чем было) */
+            aspect-ratio: 1 / 1; /* Сохраняет круглую форму */
+            height: auto;
+            border-radius: 50%;
+            background-color: rgba(0, 0, 0, 0.15); /* Еле заметный фон */
+            border: none; /* УБРАЛ ЗОЛОТУЮ ОБВОДКУ */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .coin-slot.filled {
+            background-image: url('https://i.ibb.co/4wRmpdNN/IMG-5144.webp');
+            background-size: cover;
+            background-position: center;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.6); /* Легкое свечение вместо рамки */
+            background-color: transparent;
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* UI */
+        .glass-modal {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 24px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+        }
+
+        /* Canvas для салюта */
+        #fireworks-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 100;
+            pointer-events: none;
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-christmas text-white">
+
+    <canvas id="fireworks-canvas"></canvas>
+
+    <!-- Снег -->
+    <div id="snow-container"></div>
+
+    <!-- Верхняя панель с картинкой -->
+    <div class="absolute top-2 left-0 right-0 px-2 z-40">
+        <div class="top-map-container">
+            <!-- Изображение карты -->
+            <img src="https://i.ibb.co/S4nVM7zd/photo-output.png" alt="Map" class="top-map-img">
+            
+            <!-- Слоты поверх изображения (8 штук) -->
+            <div class="slots-overlay" id="slots-container">
+                <div class="coin-slot" data-index="0"></div>
+                <div class="coin-slot" data-index="1"></div>
+                <div class="coin-slot" data-index="2"></div>
+                <div class="coin-slot" data-index="3"></div>
+                <div class="coin-slot" data-index="4"></div>
+                <div class="coin-slot" data-index="5"></div>
+                <div class="coin-slot" data-index="6"></div>
+                <div class="coin-slot" data-index="7"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Игровая зона -->
+    <div id="game-area" class="absolute inset-0 z-10 overflow-hidden"></div>
+
+    <!-- Игрок (Сундук) -->
+    <div id="player" class="player-chest cursor-pointer drop-shadow-2xl"></div>
+
+    <!-- Экран старта -->
+    <div id="start-screen" class="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+        <div class="glass-modal p-8 text-center text-gray-800 w-80">
+            <h1 class="text-2xl font-black mb-2 text-red-600">CHRISTMAS<br>GAME</h1>
+            <p class="text-sm text-gray-500 mb-6">Catch 8 coins in the chest!</p>
+            <div class="w-24 h-24 mx-auto mb-6 bg-gray-100 rounded-full flex items-center justify-center animate-bounce">
+                <img src="https://i.ibb.co/TM4rMjKs/IMG-5243.png" class="w-16 h-16">
+            </div>
+            <button onclick="startGame()" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-xl shadow-lg transition transform active:scale-95">
+                PLAY
+            </button>
+        </div>
+    </div>
+
+    <!-- Экран победы -->
+    <div id="win-screen" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
+        <div class="glass-modal p-6 text-center text-gray-800 w-80 transform transition-all scale-100">
+            <div class="mb-4">
+                <img src="https://i.ibb.co/4wRmpdNN/IMG-5144.webp" class="w-20 h-20 mx-auto animate-spin-slow">
+            </div>
+            <h2 class="text-2xl font-bold mb-1">Congratulations!</h2>
+            <p class="text-sm text-gray-500 mb-6">You collected all coins</p>
+            
+            <div class="text-left mb-4">
+                <label class="text-xs font-bold text-gray-400 ml-1">Username</label>
+                <input type="text" id="username-input" placeholder="@username" class="w-full bg-gray-100 border-2 border-gray-200 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-red-500 font-semibold text-gray-700">
+            </div>
+
+            <button onclick="triggerFireworks()" class="w-full bg-yellow-400 hover:bg-yellow-500 text-yellow-900 font-bold py-3 rounded-xl shadow-lg mt-2">
+                Claim Reward
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const config = {
+            totalSlots: 8, // 8 МОНЕТ
+            spawnRate: 1000, 
+            fallSpeedMin: 2, 
+            fallSpeedMax: 4.5,
+            playerWidth: 140,
+            coinSize: 80 
+        };
+
+        // --- STATE ---
+        let state = {
+            isPlaying: false,
+            score: 0,
+            coins: [],
+            lastTime: 0,
+            spawnTimer: 0
+        };
+
+        // --- DOM ELEMENTS ---
+        const player = document.getElementById('player');
+        const gameArea = document.getElementById('game-area');
+        const slots = document.querySelectorAll('.coin-slot');
+        const winScreen = document.getElementById('win-screen');
+        const startScreen = document.getElementById('start-screen');
+        const fwCanvas = document.getElementById('fireworks-canvas');
+
+        // --- SNOW ---
+        function createSnow() {
+            const container = document.getElementById('snow-container');
+            for(let i=0; i<40; i++) {
+                const flake = document.createElement('div');
+                flake.classList.add('snowflake');
+                flake.innerHTML = '❄';
+                flake.style.left = Math.random() * 100 + 'vw';
+                flake.style.fontSize = (Math.random() * 10 + 10) + 'px';
+                flake.style.animationDuration = (Math.random() * 5 + 3) + 's';
+                flake.style.animationDelay = Math.random() * 5 + 's';
+                container.appendChild(flake);
+            }
+        }
+        createSnow();
+
+        // --- CONTROLS ---
+        let playerX = window.innerWidth / 2;
+        
+        document.addEventListener('mousemove', (e) => {
+            if (!state.isPlaying) return;
+            playerX = e.clientX;
+            updatePlayerPosition();
+        });
+
+        document.addEventListener('touchmove', (e) => {
+            if (!state.isPlaying) return;
+            e.preventDefault();
+            playerX = e.touches[0].clientX;
+            updatePlayerPosition();
+        }, { passive: false });
+
+        function updatePlayerPosition() {
+            const halfWidth = config.playerWidth / 2;
+            if (playerX < halfWidth) playerX = halfWidth;
+            if (playerX > window.innerWidth - halfWidth) playerX = window.innerWidth - halfWidth;
+            player.style.left = playerX + 'px';
+        }
+
+        // --- GAME LOGIC ---
+
+        function startGame() {
+            startScreen.style.display = 'none';
+            state.isPlaying = true;
+            state.lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function spawnCoin() {
+            const coin = document.createElement('div');
+            coin.classList.add('coin', 'game-object');
+            
+            const maxLeft = window.innerWidth - config.coinSize;
+            const left = Math.random() * maxLeft;
+            
+            coin.style.left = left + 'px';
+            coin.style.top = '-90px'; 
+            
+            gameArea.appendChild(coin);
+            
+            state.coins.push({
+                el: coin,
+                x: left,
+                y: -90,
+                speed: config.fallSpeedMin + Math.random() * (config.fallSpeedMax - config.fallSpeedMin)
+            });
+        }
+
+        function checkCollision(coinObj, index) {
+            const playerRect = player.getBoundingClientRect();
+            const hitBox = {
+                l: playerRect.left + 20,
+                r: playerRect.right - 20,
+                t: playerRect.top + 30,
+                b: playerRect.bottom
+            };
+
+            const coinRect = {
+                l: coinObj.x,
+                r: coinObj.x + config.coinSize,
+                t: coinObj.y,
+                b: coinObj.y + config.coinSize
+            };
+
+            if (
+                coinRect.l < hitBox.r &&
+                coinRect.r > hitBox.l &&
+                coinRect.t < hitBox.b &&
+                coinRect.b > hitBox.t
+            ) {
+                catchCoin(coinObj, index);
+                return true;
+            }
+            return false;
+        }
+
+        function catchCoin(coinObj, index) {
+            state.coins.splice(index, 1);
+            
+            const rect = coinObj.el.getBoundingClientRect();
+            coinObj.el.remove();
+
+            if (state.score < config.totalSlots) {
+                animateFlyToSlot(rect.left, rect.top, state.score);
+                state.score++;
+                
+                player.style.transform = 'translateX(-50%) scale(1.1)';
+                setTimeout(() => {
+                    player.style.transform = 'translateX(-50%) scale(1)';
+                }, 100);
+
+                if (state.score >= config.totalSlots) {
+                    endGame();
+                }
+            }
+        }
+
+        function animateFlyToSlot(startX, startY, slotIndex) {
+            const flyer = document.createElement('div');
+            flyer.classList.add('flying-coin');
+            flyer.style.left = startX + 'px';
+            flyer.style.top = startY + 'px';
+            document.body.appendChild(flyer);
+
+            const targetSlot = slots[slotIndex];
+            const targetRect = targetSlot.getBoundingClientRect();
+
+            requestAnimationFrame(() => {
+                flyer.style.left = targetRect.left + 'px';
+                flyer.style.top = targetRect.top + 'px';
+                flyer.style.width = targetRect.width + 'px';
+                flyer.style.height = targetRect.height + 'px';
+            });
+
+            flyer.addEventListener('transitionend', () => {
+                flyer.remove();
+                targetSlot.classList.add('filled');
+            });
+        }
+
+        function endGame() {
+            setTimeout(() => {
+                state.isPlaying = false;
+                state.coins.forEach(c => c.el.remove());
+                state.coins = [];
+                winScreen.classList.remove('hidden');
+            }, 1000);
+        }
+
+        function gameLoop(timestamp) {
+            if (!state.isPlaying) return;
+
+            const dt = timestamp - state.lastTime;
+            state.lastTime = timestamp;
+
+            state.spawnTimer += dt;
+            if (state.spawnTimer > config.spawnRate) {
+                spawnCoin();
+                state.spawnTimer = 0;
+            }
+
+            for (let i = state.coins.length - 1; i >= 0; i--) {
+                const coin = state.coins[i];
+                coin.y += coin.speed;
+                coin.el.style.top = coin.y + 'px';
+
+                if (coin.y > window.innerHeight) {
+                    coin.el.remove();
+                    state.coins.splice(i, 1);
+                    continue;
+                }
+
+                if (checkCollision(coin, i)) {}
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- FIREWORKS LOGIC ---
+
+        function triggerFireworks() {
+            winScreen.classList.add('hidden');
+            fwCanvas.style.display = 'block';
+            fwCanvas.width = window.innerWidth;
+            fwCanvas.height = window.innerHeight;
+            
+            const ctx = fwCanvas.getContext('2d');
+            let particles = [];
+            
+            class Particle {
+                constructor(x, y, color) {
+                    this.x = x;
+                    this.y = y;
+                    this.color = color;
+                    this.radius = Math.random() * 3 + 1;
+                    const velocity = Math.random() * 6 + 2;
+                    const angle = Math.random() * Math.PI * 2;
+                    this.dx = Math.cos(angle) * velocity;
+                    this.dy = Math.sin(angle) * velocity;
+                    this.alpha = 1;
+                    this.decay = Math.random() * 0.015 + 0.005;
+                    this.gravity = 0.05;
+                }
+                draw() {
+                    ctx.save();
+                    ctx.globalAlpha = this.alpha;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = this.color;
+                    ctx.fill();
+                    ctx.restore();
+                }
+                update() {
+                    this.dy += this.gravity; 
+                    this.x += this.dx;
+                    this.y += this.dy;
+                    this.alpha -= this.decay;
+                }
+            }
+
+            function createFirework(x, y) {
+                const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff', '#ffffff', '#ffd700'];
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                for (let i = 0; i < 80; i++) {
+                    particles.push(new Particle(x, y, color));
+                }
+            }
+
+            function loop() {
+                ctx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+
+                if (Math.random() < 0.04) { 
+                    createFirework(
+                        Math.random() * fwCanvas.width, 
+                        Math.random() * fwCanvas.height * 0.6 
+                    );
+                }
+
+                particles.forEach((p, index) => {
+                    p.update();
+                    p.draw();
+                    if (p.alpha <= 0) particles.splice(index, 1);
+                });
+
+                requestAnimationFrame(loop);
+            }
+
+            for(let i=0; i<3; i++) {
+                createFirework(fwCanvas.width/2, fwCanvas.height/2);
+            }
+
+            loop();
+        }
+
+        const styleSheet = document.createElement("style");
+        styleSheet.innerText = `
+            @keyframes spin-slow {
+                from { transform: rotateY(0deg); }
+                to { transform: rotateY(360deg); }
+            }
+            .animate-spin-slow {
+                animation: spin-slow 3s linear infinite;
+            }
+        `;
+        document.head.appendChild(styleSheet);
+
+    </script>
+</body>
+</html>
